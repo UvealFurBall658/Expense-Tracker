@@ -1,0 +1,2017 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SpendPulse" />
+  <meta name="theme-color" content="#07090e" />
+  <title>SpendPulse — Quick Expense &amp; Daily Spend Tracker</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --glass-bg: rgba(17, 23, 38, 0.64);
+      --glass-border: rgba(255, 255, 255, 0.09);
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #07090e;
+      background-image:
+        radial-gradient(circle at 14% 8%, rgba(16, 185, 129, 0.14) 0%, transparent 44%),
+        radial-gradient(circle at 86% 15%, rgba(245, 158, 11, 0.12) 0%, transparent 42%),
+        radial-gradient(circle at 50% 88%, rgba(99, 102, 241, 0.09) 0%, transparent 50%),
+        linear-gradient(180deg, #07090e 0%, #0b0f19 55%, #07090e 100%);
+      background-attachment: fixed;
+      color: #f8fafc;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    /* Liquid Glass Surfaces */
+    .glass-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border: 1px solid var(--glass-border);
+      box-shadow:
+        0 12px 32px -8px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-pill {
+      background: rgba(255, 255, 255, 0.045);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .glass-pill:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    .glass-pill:active {
+      transform: scale(0.96);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    #presets-strip {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-x;
+      scroll-behavior: smooth;
+    }
+
+    /* SVG Ring Animation */
+    .progress-ring-circle {
+      transition: stroke-dashoffset 0.6s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+
+    @keyframes slideInItem {
+      0% { opacity: 0; transform: translateY(10px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .expense-item-enter {
+      animation: slideInItem 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes tileTapPop {
+      0% { transform: scale(1); }
+      40% { transform: scale(0.94); }
+      75% { transform: scale(1.03); }
+      100% { transform: scale(1); }
+    }
+
+    .tile-pop {
+      animation: tileTapPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #toast {
+      transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #icon-picker-popover {
+      position: fixed;
+      z-index: 70;
+      width: min(290px, calc(100vw - 24px));
+      max-height: 270px;
+      display: none;
+      flex-direction: column;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Floating Toast Feedback -->
+  <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 opacity-0 translate-y-4 pointer-events-none">
+    <div class="glass-card px-4 py-2.5 rounded-full flex items-center gap-2.5 border border-emerald-400/30 shadow-2xl">
+      <span id="toast-icon" class="text-base">💸</span>
+      <span id="toast-msg" class="text-xs sm:text-sm font-medium text-slate-100 whitespace-nowrap">Logged Expense</span>
+    </div>
+  </div>
+
+  <!-- Compact Searchable Icon Picker Popover -->
+  <div id="icon-picker-popover" class="glass-card rounded-2xl p-2.5 border border-white/20 shadow-2xl space-y-2" role="dialog" aria-label="Choose an icon">
+    <div class="flex items-center gap-1.5">
+      <input
+        id="icon-search-input"
+        type="text"
+        placeholder="Search icon (e.g. pizza, boba, game)..."
+        oninput="renderIconPickerGrid()"
+        class="w-full min-h-[36px] px-2.5 rounded-xl bg-white/[0.07] border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-400"
+      />
+      <button type="button" onclick="closeIconPicker()" aria-label="Close icon picker" class="w-8 h-8 shrink-0 rounded-lg bg-white/[0.06] hover:bg-white/15 text-slate-300 text-xs font-bold flex items-center justify-center">
+        ✕
+      </button>
+    </div>
+    <div id="icon-picker-grid" class="grid grid-cols-6 gap-1 overflow-y-auto max-h-[185px] pr-0.5"></div>
+  </div>
+
+  <!-- Main Mobile-First Container -->
+  <div class="max-w-xl mx-auto px-4 pt-4 pb-24 space-y-4">
+
+    <!-- Top Header & Date Switcher -->
+    <header class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400/25 to-amber-400/20 border border-white/15 flex items-center justify-center shadow-inner">
+          <span class="text-xl">💳</span>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">Spend Tracker</h1>
+          <p class="text-[11px] text-slate-400 font-medium">1M, 3M &amp; 6M Allowance Pulse</p>
+        </div>
+      </div>
+
+      <!-- Date Switcher Pill & Budget Settings -->
+      <div class="flex items-center gap-2">
+        <button onclick="openBudgetModal()" aria-label="Budget Settings" class="glass-card min-w-[46px] min-h-[46px] rounded-2xl flex items-center justify-center text-slate-300 hover:text-white hover:border-white/25 active:scale-95 transition-all">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- TOTAL BALANCE CARD (WORK / ALLOWANCE MONEY) -->
+    <section class="glass-card rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-3 border border-emerald-400/20">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-2xl shrink-0">
+          💵
+        </div>
+        <div class="min-w-0">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400 block">Money You Have</span>
+          <div id="total-balance-display" class="font-mono text-2xl sm:text-3xl font-extrabold text-white tracking-tight truncate">$0.00</div>
+        </div>
+      </div>
+
+      <button type="button" onclick="openAddMoneyModal()" class="min-h-[46px] px-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition-all shrink-0 flex items-center gap-1.5">
+        <span class="text-base leading-none">+</span>
+        <span>Add Money</span>
+      </button>
+    </section>
+
+    <!-- SHOPPING CART WISH LIST -->
+    <section class="glass-card rounded-3xl p-4 sm:p-5 space-y-3 border border-amber-400/20">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">🛒</span>
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white leading-tight">Shopping Cart Wish List</h2>
+            <p id="wishlist-summary-sub" class="text-[11px] text-slate-400">Save up for stuff you want to buy</p>
+          </div>
+        </div>
+
+        <button type="button" onclick="openAddWishModal()" class="min-h-[38px] px-3 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-300 font-bold text-xs flex items-center gap-1 active:scale-95 transition-all shrink-0">
+          <span>+ Add Item</span>
+        </button>
+      </div>
+
+      <div id="wishlist-container" class="space-y-2.5">
+        <!-- Populated dynamically via JS -->
+      </div>
+    </section>
+
+    <!-- 1) TOP BUDGET HUD: Monthly, 3-Month & 6-Month Budget Rings -->
+    <section class="glass-card rounded-3xl p-4 sm:p-5 relative overflow-hidden">
+      <div class="flex items-center justify-between mb-3">
+        <span id="hud-date-label" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Budget Overview</span>
+        <button onclick="openBudgetModal()" class="text-xs font-medium text-emerald-400 hover:text-emerald-300 flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-emerald-500/10 transition-colors">
+          <span>Edit Budgets</span>
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2 sm:gap-3">
+        <!-- Monthly (1M) Budget Ring Card -->
+        <div class="rounded-2xl bg-white/[0.03] border border-white/[0.07] p-2.5 sm:p-3 flex flex-col items-center text-center relative">
+          <div class="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
+            <svg class="w-full h-full" viewBox="0 0 120 120">
+              <defs>
+                <linearGradient id="monthlySafeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#34d399" />
+                  <stop offset="100%" stop-color="#059669" />
+                </linearGradient>
+                <linearGradient id="budgetWarnGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#fbbf24" />
+                  <stop offset="100%" stop-color="#f43f5e" />
+                </linearGradient>
+              </defs>
+              <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="10" />
+              <circle id="monthly-ring" class="progress-ring-circle" cx="60" cy="60" r="50" fill="none" stroke="url(#monthlySafeGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span class="text-[9px] font-bold uppercase tracking-wider text-emerald-400">Monthly</span>
+              <span id="monthly-spent" class="font-mono text-sm sm:text-base font-bold text-white leading-tight">$0</span>
+              <span id="monthly-target-label" class="font-mono text-[10px] text-slate-400">/ $160</span>
+            </div>
+          </div>
+          <div class="mt-2 w-full pt-1.5 border-t border-white/[0.06]">
+            <span id="monthly-remaining" class="font-mono text-[11px] font-medium text-emerald-300">$160 left</span>
+          </div>
+        </div>
+
+        <!-- 3-Month Budget Ring Card -->
+        <div class="rounded-2xl bg-white/[0.03] border border-white/[0.07] p-2.5 sm:p-3 flex flex-col items-center text-center relative">
+          <div class="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
+            <svg class="w-full h-full" viewBox="0 0 120 120">
+              <defs>
+                <linearGradient id="threeMonthSafeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#fbbf24" />
+                  <stop offset="100%" stop-color="#d97706" />
+                </linearGradient>
+              </defs>
+              <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="10" />
+              <circle id="three-month-ring" class="progress-ring-circle" cx="60" cy="60" r="50" fill="none" stroke="url(#threeMonthSafeGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span class="text-[9px] font-bold uppercase tracking-wider text-amber-400">3 Months</span>
+              <span id="three-month-spent" class="font-mono text-sm sm:text-base font-bold text-white leading-tight">$0</span>
+              <span id="three-month-target-label" class="font-mono text-[10px] text-slate-400">/ $480</span>
+            </div>
+          </div>
+          <div class="mt-2 w-full pt-1.5 border-t border-white/[0.06]">
+            <span id="three-month-remaining" class="font-mono text-[11px] font-medium text-amber-300">$480 left</span>
+          </div>
+        </div>
+
+        <!-- 6-Month Budget Ring Card -->
+        <div class="rounded-2xl bg-white/[0.03] border border-white/[0.07] p-2.5 sm:p-3 flex flex-col items-center text-center relative">
+          <div class="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
+            <svg class="w-full h-full" viewBox="0 0 120 120">
+              <defs>
+                <linearGradient id="sixMonthSafeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#38bdf8" />
+                  <stop offset="100%" stop-color="#6366f1" />
+                </linearGradient>
+              </defs>
+              <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="10" />
+              <circle id="six-month-ring" class="progress-ring-circle" cx="60" cy="60" r="50" fill="none" stroke="url(#sixMonthSafeGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16" />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span class="text-[9px] font-bold uppercase tracking-wider text-sky-400">6 Months</span>
+              <span id="six-month-spent" class="font-mono text-sm sm:text-base font-bold text-white leading-tight">$0</span>
+              <span id="six-month-target-label" class="font-mono text-[10px] text-slate-400">/ $960</span>
+            </div>
+          </div>
+          <div class="mt-2 w-full pt-1.5 border-t border-white/[0.06]">
+            <span id="six-month-remaining" class="font-mono text-[11px] font-medium text-sky-300">$960 left</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mini 7-Day Spark Bar -->
+      <div class="mt-3.5 pt-3 border-t border-white/[0.06]">
+        <div class="flex items-center justify-between text-[11px] text-slate-400 mb-2">
+          <span class="font-semibold uppercase tracking-wider">This Week's Pulse</span>
+          <span id="avg-daily-label" class="font-mono text-slate-300">Avg: $0.00/day</span>
+        </div>
+        <div id="seven-day-bars" class="grid grid-cols-7 gap-1.5 items-end h-12">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 2) ONE-TAP QUICK PRESETS STRIP -->
+    <section class="space-y-2">
+      <div class="flex items-center justify-between px-1">
+        <div class="flex items-center gap-1.5">
+          <span class="text-sm">⚡</span>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">Quick Tap Purchases</h2>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="scrollPresets(-180)" aria-label="Scroll presets left" class="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-300 hover:text-white active:scale-95 transition-all">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <button type="button" onclick="scrollPresets(180)" aria-label="Scroll presets right" class="w-8 h-8 rounded-full glass-pill flex items-center justify-center text-slate-300 hover:text-white active:scale-95 transition-all">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+          <button onclick="openNewPresetModal()" class="text-xs font-semibold text-emerald-300 hover:text-emerald-200 flex items-center gap-1 py-1.5 px-2.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 active:scale-95 transition-all">
+            <span>+ New Preset</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="presets-strip" class="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1 pr-4">
+        <!-- Populated dynamically via JS -->
+      </div>
+    </section>
+
+    <!-- 3) FAST KEYPAD EXPENSE ENTRY CARD -->
+    <section class="glass-card rounded-3xl p-4 sm:p-5 space-y-3.5 border border-white/10">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">⌨️</span>
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white leading-tight">Fast Log Expense</h2>
+            <p class="text-[11px] text-slate-400">Enter amount, pick a category, and tap Log</p>
+          </div>
+        </div>
+
+        <!-- Quick Increment Pills -->
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="addKeypadDelta(5)" class="min-h-[34px] px-2.5 rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">+$5</button>
+          <button type="button" onclick="addKeypadDelta(10)" class="min-h-[34px] px-2.5 rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">+$10</button>
+          <button type="button" onclick="addKeypadDelta(20)" class="min-h-[34px] px-2.5 rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">+$20</button>
+        </div>
+      </div>
+
+      <!-- Amount Display & Optional Note -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="rounded-2xl bg-white/[0.04] border border-white/15 px-3.5 py-2.5 flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Amount</span>
+          <div class="font-mono text-2xl sm:text-3xl font-bold text-white tracking-tight">
+            <span class="text-emerald-400">$</span><span id="keypad-display">0.00</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-white/[0.04] border border-white/15 px-3.5 py-2 flex flex-col justify-center">
+          <label for="expense-note-input" class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Note (Optional)</label>
+          <input
+            id="expense-note-input"
+            type="text"
+            maxlength="40"
+            placeholder="e.g. Lunch, Earbuds, Hoodie..."
+            class="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <!-- Category Selector Pills -->
+      <div id="entry-category-pills" class="grid grid-cols-4 gap-1.5">
+        <button type="button" data-entry-cat="Food" onclick="selectEntryCategory('Food')" class="entry-cat-btn min-h-[42px] px-2 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 shadow-sm transition-all flex items-center justify-center gap-1">
+          <span>🍕</span><span>Food</span>
+        </button>
+        <button type="button" data-entry-cat="Snacks" onclick="selectEntryCategory('Snacks')" class="entry-cat-btn min-h-[42px] px-2 rounded-xl text-xs font-semibold glass-pill text-slate-300 transition-all flex items-center justify-center gap-1">
+          <span>🧋</span><span>Snacks</span>
+        </button>
+        <button type="button" data-entry-cat="Wants" onclick="selectEntryCategory('Wants')" class="entry-cat-btn min-h-[42px] px-2 rounded-xl text-xs font-semibold glass-pill text-slate-300 transition-all flex items-center justify-center gap-1">
+          <span>🛍️</span><span>Wants</span>
+        </button>
+        <button type="button" data-entry-cat="Gear" onclick="selectEntryCategory('Gear')" class="entry-cat-btn min-h-[42px] px-2 rounded-xl text-xs font-semibold glass-pill text-slate-300 transition-all flex items-center justify-center gap-1">
+          <span>👟</span><span>Gear</span>
+        </button>
+      </div>
+
+      <!-- Compact Tactile Keypad -->
+      <div class="grid grid-cols-4 gap-2">
+        <button type="button" onclick="pressKeypadDigit('1')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">1</button>
+        <button type="button" onclick="pressKeypadDigit('2')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">2</button>
+        <button type="button" onclick="pressKeypadDigit('3')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">3</button>
+        <button type="button" onclick="backspaceKeypad()" aria-label="Backspace" class="min-h-[46px] rounded-2xl bg-white/[0.06] hover:bg-white/15 border border-white/10 font-mono text-sm font-bold text-amber-300 flex items-center justify-center active:scale-95 transition-all">⌫</button>
+
+        <button type="button" onclick="pressKeypadDigit('4')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">4</button>
+        <button type="button" onclick="pressKeypadDigit('5')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">5</button>
+        <button type="button" onclick="pressKeypadDigit('6')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">6</button>
+        <button type="button" onclick="clearKeypad()" class="min-h-[46px] rounded-2xl bg-white/[0.06] hover:bg-rose-500/20 border border-white/10 font-mono text-xs font-bold text-rose-300 active:scale-95 transition-all">CLR</button>
+
+        <button type="button" onclick="pressKeypadDigit('7')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">7</button>
+        <button type="button" onclick="pressKeypadDigit('8')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">8</button>
+        <button type="button" onclick="pressKeypadDigit('9')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">9</button>
+        <button type="button" onclick="submitKeypadExpense()" class="row-span-2 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/25 active:scale-95 transition-all flex flex-col items-center justify-center gap-0.5">
+          <span class="text-base leading-none">+</span>
+          <span>Log</span>
+        </button>
+
+        <button type="button" onclick="pressKeypadDigit('00')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-sm font-bold text-slate-300">00</button>
+        <button type="button" onclick="pressKeypadDigit('0')" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">0</button>
+        <button type="button" onclick="pressKeypadDecimal()" class="min-h-[46px] rounded-2xl glass-pill font-mono text-base font-bold text-white">.</button>
+      </div>
+    </section>
+
+    <!-- 4) LOGGED EXPENSES & INCOME FEED -->
+    <section class="glass-card rounded-3xl p-4 sm:p-5 space-y-3 border border-white/10">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">🧾</span>
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white leading-tight">Activity Log</h2>
+            <p class="text-[11px] text-slate-400">Tap × to undo any entry</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span id="log-count-badge" class="font-mono text-xs px-2.5 py-1 rounded-full bg-white/[0.06] text-slate-300 border border-white/10">0 items</span>
+          <button id="btn-clear-log" onclick="clearActiveDayLog()" class="hidden min-h-[36px] px-3 rounded-xl text-xs font-semibold text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 active:scale-95 transition-all">
+            Clear
+          </button>
+        </div>
+      </div>
+
+      <!-- Log Mode Switcher: Expenses vs Income & Allowance -->
+      <div class="grid grid-cols-2 gap-1.5 bg-white/[0.04] p-1 rounded-2xl border border-white/10">
+        <button type="button" id="tab-log-expenses" onclick="switchLogTab('expenses')" class="min-h-[38px] rounded-xl text-xs font-bold bg-white text-slate-950 shadow-sm transition-all">
+          💸 Purchases
+        </button>
+        <button type="button" id="tab-log-income" onclick="switchLogTab('income')" class="min-h-[38px] rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all">
+          💵 Income &amp; Allowance
+        </button>
+      </div>
+
+      <!-- Expense Category Filter Pills -->
+      <div id="expense-filter-bar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button data-filter-cat="All" onclick="setFilterCategory('All')" class="filter-cat-pill min-h-[36px] px-3.5 rounded-full text-xs font-semibold bg-white text-slate-950 shadow-sm whitespace-nowrap">All</button>
+        <button data-filter-cat="Food" onclick="setFilterCategory('Food')" class="filter-cat-pill min-h-[36px] px-3.5 rounded-full text-xs font-semibold glass-pill text-slate-300 whitespace-nowrap">🍕 Food</button>
+        <button data-filter-cat="Snacks" onclick="setFilterCategory('Snacks')" class="filter-cat-pill min-h-[36px] px-3.5 rounded-full text-xs font-semibold glass-pill text-slate-300 whitespace-nowrap">🧋 Snacks</button>
+        <button data-filter-cat="Wants" onclick="setFilterCategory('Wants')" class="filter-cat-pill min-h-[36px] px-3.5 rounded-full text-xs font-semibold glass-pill text-slate-300 whitespace-nowrap">🛍️ Wants</button>
+        <button data-filter-cat="Gear" onclick="setFilterCategory('Gear')" class="filter-cat-pill min-h-[36px] px-3.5 rounded-full text-xs font-semibold glass-pill text-slate-300 whitespace-nowrap">👟 Gear</button>
+      </div>
+
+      <div id="expense-list" class="space-y-2">
+        <!-- Populated dynamically via JS -->
+      </div>
+    </section>
+
+    <!-- 5) SPENDING & CATEGORY GRAPH -->
+    <section class="glass-card rounded-3xl p-4 sm:p-5 space-y-3 border border-white/10">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">📈</span>
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white leading-tight">Spending Graph</h2>
+            <p id="chart-subtitle" class="text-[11px] text-slate-400">Last 7 days spending trend</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1 bg-white/[0.05] p-1 rounded-xl border border-white/10">
+          <button type="button" data-chart-mode="7d" onclick="setChartMode('7d')" class="chart-mode-btn min-h-[32px] px-2.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition-all">7D</button>
+          <button type="button" data-chart-mode="30d" onclick="setChartMode('30d')" class="chart-mode-btn min-h-[32px] px-2.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition-all">30D</button>
+          <button type="button" data-chart-mode="cat" onclick="setChartMode('cat')" class="chart-mode-btn min-h-[32px] px-2.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition-all">Categories</button>
+        </div>
+      </div>
+
+      <div id="chart-container" class="pt-1">
+        <!-- Populated dynamically via JS -->
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL 1: MONTHLY, 3-MONTH & 6-MONTH BUDGET TARGETS -->
+  <div id="budget-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-4">
+    <div class="glass-card w-full max-w-md rounded-3xl p-5 sm:p-6 border border-white/15 space-y-5 animate-[slideInItem_0.22s_ease-out]">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">Multi-Month Budgets</h3>
+          <p class="text-xs text-slate-400">Set your spending limits for 1, 3, and 6 months</p>
+        </div>
+        <button onclick="closeModal('budget-modal')" class="min-w-[42px] min-h-[42px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300">✕</button>
+      </div>
+
+      <form onsubmit="saveBudgetGoal(event)" class="space-y-3.5">
+        <div>
+          <label for="input-monthly-budget" class="block text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-1">Monthly Budget Limit ($)</label>
+          <input id="input-monthly-budget" type="number" min="5" max="200000" step="1" required class="w-full min-h-[46px] px-4 rounded-2xl bg-white/[0.06] border border-white/15 text-white font-mono text-base focus:outline-none focus:border-emerald-400" />
+        </div>
+
+        <div>
+          <label for="input-three-month-budget" class="block text-xs font-semibold uppercase tracking-wider text-amber-400 mb-1">3-Month Budget Limit ($)</label>
+          <input id="input-three-month-budget" type="number" min="10" max="500000" step="1" required class="w-full min-h-[46px] px-4 rounded-2xl bg-white/[0.06] border border-white/15 text-white font-mono text-base focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <div>
+          <label for="input-six-month-budget" class="block text-xs font-semibold uppercase tracking-wider text-sky-400 mb-1">6-Month Budget Limit ($)</label>
+          <input id="input-six-month-budget" type="number" min="20" max="1000000" step="1" required class="w-full min-h-[46px] px-4 rounded-2xl bg-white/[0.06] border border-white/15 text-white font-mono text-base focus:outline-none focus:border-sky-400" />
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <button type="button" onclick="applyBudgetPreset(100, 300, 600)" class="min-h-[40px] rounded-xl glass-pill font-mono text-[11px] font-medium text-slate-300">$100 / $300 / $600</button>
+          <button type="button" onclick="applyBudgetPreset(160, 480, 960)" class="min-h-[40px] rounded-xl glass-pill font-mono text-[11px] font-medium text-slate-300">$160 / $480 / $960</button>
+          <button type="button" onclick="applyBudgetPreset(250, 750, 1500)" class="min-h-[40px] rounded-xl glass-pill font-mono text-[11px] font-medium text-slate-300">$250 / $750 / $1.5k</button>
+        </div>
+
+        <button type="submit" class="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition-all">
+          Save Budgets
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: ADD CUSTOM QUICK PRESET -->
+  <div id="new-preset-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-4">
+    <div class="glass-card w-full max-w-md rounded-3xl p-5 sm:p-6 border border-white/15 space-y-4 animate-[slideInItem_0.22s_ease-out]">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">New Quick-Tap Preset</h3>
+          <p class="text-xs text-slate-400">Create a one-tap button for things you buy often</p>
+        </div>
+        <button onclick="closeModal('new-preset-modal')" class="min-w-[42px] min-h-[42px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300">✕</button>
+      </div>
+
+      <form id="new-preset-form" onsubmit="addCustomPreset(event)" class="space-y-3.5">
+        <div class="grid grid-cols-4 gap-2.5">
+          <div>
+            <label for="preset-emoji" class="block text-[11px] font-semibold uppercase text-slate-400 mb-1">Icon</label>
+            <input id="preset-emoji" type="text" maxlength="4" value="🧋" required class="w-full min-h-[48px] text-center text-xl rounded-2xl bg-white/[0.06] border border-white/15 text-white focus:outline-none focus:border-emerald-400" />
+          </div>
+          <div class="col-span-3">
+            <label for="preset-name" class="block text-[11px] font-semibold uppercase text-slate-400 mb-1">Label</label>
+            <input id="preset-name" type="text" placeholder="e.g. Boba Tea, Chipotle Bowl" required class="w-full min-h-[48px] px-3.5 rounded-2xl bg-white/[0.06] border border-white/15 text-white text-sm focus:outline-none focus:border-emerald-400" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="preset-amount" class="block text-[11px] font-semibold uppercase text-emerald-400 mb-1">Amount ($)</label>
+            <input id="preset-amount" type="number" min="0.25" max="5000" step="0.01" placeholder="6.50" required class="w-full min-h-[48px] px-3.5 rounded-2xl bg-white/[0.06] border border-white/15 text-white font-mono text-sm focus:outline-none focus:border-emerald-400" />
+          </div>
+          <div>
+            <label for="preset-category" class="block text-[11px] font-semibold uppercase text-slate-400 mb-1">Category</label>
+            <select id="preset-category" class="w-full min-h-[48px] px-3 rounded-2xl bg-[#151d2e] border border-white/15 text-white text-sm focus:outline-none focus:border-emerald-400">
+              <option value="Food">Food</option>
+              <option value="Snacks">Snacks</option>
+              <option value="Wants">Wants</option>
+              <option value="Gear">Gear</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition-all">
+          Save Quick Preset
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: QUICK TAP CUSTOM AMOUNT POP-UP -->
+  <div id="quick-amount-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-4">
+    <div class="glass-card w-full max-w-sm rounded-3xl p-5 sm:p-6 border border-white/15 space-y-4 animate-[slideInItem_0.22s_ease-out]">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="quick-amt-emoji" class="text-2xl shrink-0">🍕</span>
+          <div class="min-w-0">
+            <h3 id="quick-amt-title" class="text-base font-bold text-white truncate">Food</h3>
+            <p class="text-xs text-slate-400">Enter the price for this purchase</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('quick-amount-modal')" class="min-w-[40px] min-h-[40px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 shrink-0">✕</button>
+      </div>
+
+      <form id="quick-amount-form" onsubmit="submitQuickTapAmount(event)" class="space-y-4">
+        <div>
+          <label for="quick-amt-input" class="block text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-1.5">Price ($)</label>
+          <input
+            id="quick-amt-input"
+            type="number"
+            min="0.01"
+            max="100000"
+            step="0.01"
+            placeholder="0.00"
+            required
+            class="w-full min-h-[52px] px-4 rounded-2xl bg-white/[0.06] border border-white/15 text-white font-mono text-xl font-bold focus:outline-none focus:border-emerald-400"
+          />
+        </div>
+
+        <div class="grid grid-cols-4 gap-1.5">
+          <button type="button" onclick="setQuickAmountValue(5)" class="min-h-[38px] rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">$5</button>
+          <button type="button" onclick="setQuickAmountValue(10)" class="min-h-[38px] rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">$10</button>
+          <button type="button" onclick="setQuickAmountValue(15)" class="min-h-[38px] rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">$15</button>
+          <button type="button" onclick="setQuickAmountValue(25)" class="min-h-[38px] rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">$25</button>
+        </div>
+
+        <button type="submit" class="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition-all">
+          Log Price
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: ADD WORK / ALLOWANCE MONEY -->
+  <div id="add-money-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-4">
+    <div class="glass-card w-full max-w-sm rounded-3xl p-5 sm:p-6 border border-white/15 space-y-4 animate-[slideInItem_0.22s_ease-out]">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">💵</span>
+          <div>
+            <h3 class="text-base font-bold text-white">Add Money</h3>
+            <p class="text-xs text-slate-400">Work, chores, or allowance</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('add-money-modal')" class="min-w-[40px] min-h-[40px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300">✕</button>
+      </div>
+
+      <form id="add-money-form" onsubmit="submitAddMoney(event)" class="space-y-3.5">
+        <div>
+          <label for="add-money-amount" class="block text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-1.5">Amount Added ($)</label>
+          <input
+            id="add-money-amount"
+            type="number"
+            min="0.01"
+            max="100000"
+            step="0.01"
+            placeholder="20.00"
+            required
+            class="w-full min-h-[50px] px-4 rounded-2xl bg-white/[0.06] border border-white/15 text-white font-mono text-xl font-bold focus:outline-none focus:border-emerald-400"
+          />
+        </div>
+
+        <div>
+          <label for="add-money-source" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">From (Optional)</label>
+          <input
+            id="add-money-source"
+            type="text"
+            maxlength="35"
+            placeholder="e.g. Allowance, Mowing lawn, Babysitting"
+            class="w-full min-h-[44px] px-3.5 rounded-2xl bg-white/[0.06] border border-white/15 text-white text-sm focus:outline-none focus:border-emerald-400"
+          />
+        </div>
+
+        <div class="grid grid-cols-4 gap-1.5">
+          <button type="button" onclick="setAddMoneyPreset(10)" class="min-h-[38px] rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">+$10</button>
+          <button type="button" onclick="setAddMoneyPreset(20)" class="min-h-[38px] rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">+$20</button>
+          <button type="button" onclick="setAddMoneyPreset(40)" class="min-h-[38px] rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">+$40</button>
+          <button type="button" onclick="setAddMoneyPreset(60)" class="min-h-[38px] rounded-xl glass-pill font-mono text-xs font-semibold text-emerald-300">+$60</button>
+        </div>
+
+        <button type="submit" class="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition-all">
+          Add to Balance
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 5: ADD WISH LIST ITEM -->
+  <div id="add-wish-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/70 backdrop-blur-md p-4">
+    <div class="glass-card w-full max-w-sm rounded-3xl p-5 sm:p-6 border border-white/15 space-y-4 animate-[slideInItem_0.22s_ease-out]">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">🛒</span>
+          <div>
+            <h3 class="text-base font-bold text-white">Add to Wish List</h3>
+            <p class="text-xs text-slate-400">Track something you're saving up to buy</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('add-wish-modal')" class="min-w-[40px] min-h-[40px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300">✕</button>
+      </div>
+
+      <form id="add-wish-form" onsubmit="submitWishItem(event)" class="space-y-3.5">
+        <div class="grid grid-cols-4 gap-2.5">
+          <div>
+            <label for="wish-emoji" class="block text-[11px] font-semibold uppercase text-slate-400 mb-1">Icon</label>
+            <input id="wish-emoji" type="text" maxlength="4" value="🎧" required class="w-full min-h-[48px] text-center text-xl rounded-2xl bg-white/[0.06] border border-white/15 text-white focus:outline-none focus:border-amber-400" />
+          </div>
+          <div class="col-span-3">
+            <label for="wish-name" class="block text-[11px] font-semibold uppercase text-slate-400 mb-1">Item Name</label>
+            <input id="wish-name" type="text" maxlength="40" placeholder="e.g. AirPods Pro, Gaming Mouse" required class="w-full min-h-[48px] px-3.5 rounded-2xl bg-white/[0.06] border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="wish-price" class="block text-[11px] font-semibold uppercase text-amber-400 mb-1">Price ($)</label>
+            <input id="wish-price" type="number" min="0.50" max="50000" step="0.01" placeholder="89.99" required class="w-full min-h-[48px] px-3.5 rounded-2xl bg-white/[0.06] border border-white/15 text-white font-mono text-sm focus:outline-none focus:border-amber-400" />
+          </div>
+          <div>
+            <label for="wish-category" class="block text-[11px] font-semibold uppercase text-slate-400 mb-1">Category</label>
+            <select id="wish-category" class="w-full min-h-[48px] px-3 rounded-2xl bg-[#151d2e] border border-white/15 text-white text-sm focus:outline-none focus:border-amber-400">
+              <option value="Wants">🛍️ Wants</option>
+              <option value="Gear">👟 Gear</option>
+              <option value="Food">🍕 Food</option>
+              <option value="Snacks">🧋 Snacks</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="submit" class="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-bold text-sm shadow-lg shadow-amber-500/25 active:scale-[0.98] transition-all">
+          Add to Cart Wish List
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. STORAGE KEYS & DEFAULT DATA
+     *************************************************************************/
+    const STORAGE_KEYS = {
+      BALANCE: 'spendpulse_teen_balance_v1',
+      MONTHLY_BUDGET: 'spendpulse_teen_monthly_budget_v1',
+      THREE_MONTH_BUDGET: 'spendpulse_teen_three_month_budget_v1',
+      SIX_MONTH_BUDGET: 'spendpulse_teen_six_month_budget_v1',
+      CUSTOM_PRESETS: 'spendpulse_teen_custom_presets_v1',
+      HIDDEN_DEFAULT_PRESETS: 'spendpulse_teen_hidden_presets_v1',
+      WISHLIST: 'spendpulse_teen_wishlist_v1',
+      INCOME_LOG: 'spendpulse_teen_income_log_v1',
+      LOG_PREFIX: 'spendpulse_log_' // + YYYY-MM-DD
+    };
+
+    const CATEGORY_META = {
+      Food: { emoji: '🍕', badgeClass: 'text-emerald-300 bg-emerald-500/15 border-emerald-400/25' },
+      Snacks: { emoji: '🧋', badgeClass: 'text-sky-300 bg-sky-500/15 border-sky-400/25' },
+      Wants: { emoji: '🛍️', badgeClass: 'text-amber-300 bg-amber-500/15 border-amber-400/25' },
+      Gear: { emoji: '👟', badgeClass: 'text-indigo-300 bg-indigo-500/15 border-indigo-400/25' }
+    };
+
+    const DEFAULT_PRESETS = [
+      { id: 'cat-quick-food', name: 'Food', emoji: '🍕', category: 'Food' },
+      { id: 'cat-quick-snacks', name: 'Snacks', emoji: '🧋', category: 'Snacks' },
+      { id: 'cat-quick-wants', name: 'Wants', emoji: '🛍️', category: 'Wants' },
+      { id: 'cat-quick-gear', name: 'Gear', emoji: '👟', category: 'Gear' }
+    ];
+
+    /*************************************************************************
+     * 2. APPLICATION STATE & DATE UTILITIES
+     *************************************************************************/
+    let state = {
+      activeDateOffset: 0, // 0 = Today, -1 = Yesterday
+      balance: 0,
+      monthlyBudget: 160,
+      threeMonthBudget: 480,
+      sixMonthBudget: 960,
+      customPresets: [],
+      hiddenDefaultPresetIds: [],
+      wishlist: [], // { uid, name, emoji, price, category }
+      incomeLog: [], // { uid, amount, source, dateStr, timeStr }
+      entries: [], // { uid, title, emoji, amount, category, timestamp }
+      activeLogTab: 'expenses', // 'expenses' | 'income'
+      keypadRaw: '', // string digits/decimal e.g. "12.50"
+      selectedEntryCategory: 'Food',
+      filterCategory: 'All',
+      chartMode: '7d', // '7d' | '30d' | 'cat'
+      pendingQuickPreset: null // { id, name, emoji, category } when entering custom amount
+    };
+
+    function formatDateObjKey(d) {
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    function getDateKey(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return formatDateObjKey(d);
+    }
+
+    function getShortDayLabel(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      return d.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
+    }
+
+    function formatCurrency(val) {
+      const num = Number(val) || 0;
+      return num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatCompactCurrency(val) {
+      const num = Number(val) || 0;
+      return num % 1 === 0 ? `$${num}` : `$${num.toFixed(2)}`;
+    }
+
+    /*************************************************************************
+     * 3. STORAGE PERSISTENCE
+     *************************************************************************/
+    function loadFromStorage() {
+      try {
+        const savedBalance = localStorage.getItem(STORAGE_KEYS.BALANCE);
+        if (savedBalance !== null && !isNaN(parseFloat(savedBalance))) {
+          state.balance = Math.round(parseFloat(savedBalance) * 100) / 100;
+        }
+
+        const savedMonthly = localStorage.getItem(STORAGE_KEYS.MONTHLY_BUDGET);
+        if (savedMonthly && !isNaN(parseFloat(savedMonthly))) {
+          state.monthlyBudget = parseFloat(savedMonthly);
+        }
+
+        const savedThreeMonth = localStorage.getItem(STORAGE_KEYS.THREE_MONTH_BUDGET);
+        if (savedThreeMonth && !isNaN(parseFloat(savedThreeMonth))) {
+          state.threeMonthBudget = parseFloat(savedThreeMonth);
+        }
+
+        const savedSixMonth = localStorage.getItem(STORAGE_KEYS.SIX_MONTH_BUDGET);
+        if (savedSixMonth && !isNaN(parseFloat(savedSixMonth))) {
+          state.sixMonthBudget = parseFloat(savedSixMonth);
+        }
+
+        const savedPresets = localStorage.getItem(STORAGE_KEYS.CUSTOM_PRESETS);
+        if (savedPresets) state.customPresets = JSON.parse(savedPresets);
+
+        const savedHidden = localStorage.getItem(STORAGE_KEYS.HIDDEN_DEFAULT_PRESETS);
+        if (savedHidden) state.hiddenDefaultPresetIds = JSON.parse(savedHidden);
+
+        const savedWishlist = localStorage.getItem(STORAGE_KEYS.WISHLIST);
+        if (savedWishlist) state.wishlist = JSON.parse(savedWishlist);
+
+        const savedIncome = localStorage.getItem(STORAGE_KEYS.INCOME_LOG);
+        if (savedIncome) state.incomeLog = JSON.parse(savedIncome);
+
+        state.entries = getEntriesForOffset(state.activeDateOffset);
+      } catch (err) {
+        console.error('Error loading SpendPulse data:', err);
+      }
+    }
+
+    function saveWishlist() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.WISHLIST, JSON.stringify(state.wishlist));
+      } catch (err) {
+        console.error('Error saving wishlist:', err);
+      }
+    }
+
+    function saveIncomeLog() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.INCOME_LOG, JSON.stringify(state.incomeLog));
+      } catch (err) {
+        console.error('Error saving income log:', err);
+      }
+    }
+
+    function saveBalance() {
+      state.balance = Math.round(state.balance * 100) / 100;
+      try {
+        localStorage.setItem(STORAGE_KEYS.BALANCE, String(state.balance));
+      } catch (err) {
+        console.error('Error saving balance:', err);
+      }
+    }
+
+    function openAddMoneyModal() {
+      document.getElementById('add-money-form').reset();
+      openModal('add-money-modal');
+      setTimeout(() => {
+        const el = document.getElementById('add-money-amount');
+        if (el) el.focus();
+      }, 30);
+    }
+
+    function setAddMoneyPreset(val) {
+      const el = document.getElementById('add-money-amount');
+      if (el) {
+        el.value = String(val);
+        el.focus();
+      }
+    }
+
+    function submitAddMoney(e) {
+      e.preventDefault();
+      const amountVal = parseFloat(document.getElementById('add-money-amount').value);
+      if (isNaN(amountVal) || amountVal <= 0) {
+        showToast('💡', 'Enter an amount greater than $0');
+        return;
+      }
+
+      const added = Math.round(amountVal * 100) / 100;
+      const source = (document.getElementById('add-money-source').value || '').trim();
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const timeStr = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+      state.incomeLog.unshift({
+        uid: 'inc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        amount: added,
+        source: source || 'Allowance / Work',
+        dateStr,
+        timeStr
+      });
+      saveIncomeLog();
+
+      state.balance = Math.round((state.balance + added) * 100) / 100;
+      saveBalance();
+      renderBalance();
+      renderWishlist();
+      renderExpenseList();
+
+      closeModal('add-money-modal');
+      showToast('💰', `Added $${formatCurrency(added)}${source ? ` (${source})` : ''}`);
+    }
+
+    function removeIncomeEntry(uid) {
+      const target = state.incomeLog.find(item => item.uid === uid);
+      if (!target) return;
+      state.balance = Math.round((state.balance - (Number(target.amount) || 0)) * 100) / 100;
+      state.incomeLog = state.incomeLog.filter(item => item.uid !== uid);
+      saveBalance();
+      saveIncomeLog();
+      renderBalance();
+      renderWishlist();
+      renderExpenseList();
+      showToast('↩️', `Removed $${formatCurrency(target.amount)} income entry`);
+    }
+
+    /* Shopping Cart Wish List Actions */
+    function openAddWishModal() {
+      document.getElementById('add-wish-form').reset();
+      document.getElementById('wish-emoji').value = '🎧';
+      openModal('add-wish-modal');
+      setTimeout(() => {
+        const el = document.getElementById('wish-name');
+        if (el) el.focus();
+      }, 30);
+    }
+
+    function submitWishItem(e) {
+      e.preventDefault();
+      const emoji = (document.getElementById('wish-emoji').value || '').trim() || '🛍️';
+      const name = (document.getElementById('wish-name').value || '').trim();
+      const priceVal = parseFloat(document.getElementById('wish-price').value);
+      const category = document.getElementById('wish-category').value || 'Wants';
+
+      if (!name || isNaN(priceVal) || priceVal <= 0) {
+        showToast('💡', 'Enter a valid item name and price');
+        return;
+      }
+
+      state.wishlist.unshift({
+        uid: 'wish_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        name,
+        emoji,
+        price: Math.round(priceVal * 100) / 100,
+        category
+      });
+
+      saveWishlist();
+      renderWishlist();
+      closeModal('add-wish-modal');
+      showToast(emoji, `Added "${name}" to Wish List`);
+    }
+
+    function buyWishItem(uid) {
+      const item = state.wishlist.find(w => w.uid === uid);
+      if (!item) return;
+
+      logExpense({
+        title: item.name,
+        emoji: item.emoji,
+        amount: item.price,
+        category: item.category
+      });
+
+      state.wishlist = state.wishlist.filter(w => w.uid !== uid);
+      saveWishlist();
+      renderWishlist();
+    }
+
+    function removeWishItem(uid) {
+      state.wishlist = state.wishlist.filter(w => w.uid !== uid);
+      saveWishlist();
+      renderWishlist();
+      showToast('🗑️', 'Removed from Wish List');
+    }
+
+    function renderWishlist() {
+      const container = document.getElementById('wishlist-container');
+      const subEl = document.getElementById('wishlist-summary-sub');
+      if (!container) return;
+
+      if (state.wishlist.length === 0) {
+        if (subEl) subEl.textContent = 'Save up for stuff you want to buy';
+        container.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-white/15 bg-white/[0.015] py-5 px-4 text-center">
+            <p class="text-xs font-medium text-slate-300">Your wish list cart is empty</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Tap "+ Add Item" to track gear or tech you're thinking about buying</p>
+          </div>
+        `;
+        return;
+      }
+
+      const cartTotal = state.wishlist.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+      if (subEl) {
+        subEl.textContent = `${state.wishlist.length} ${state.wishlist.length === 1 ? 'item' : 'items'} · Total: $${formatCurrency(cartTotal)}`;
+      }
+
+      container.innerHTML = state.wishlist.map(item => {
+        const price = Number(item.price) || 0;
+        const canAfford = state.balance >= price;
+        const pct = price > 0 ? Math.min(100, Math.max(0, Math.round((Math.max(0, state.balance) / price) * 100))) : 100;
+        const needed = Math.max(0, Math.round((price - state.balance) * 100) / 100);
+        const meta = CATEGORY_META[item.category] || CATEGORY_META.Wants;
+
+        return `
+          <div class="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-2xl shrink-0">${escapeHtml(item.emoji)}</span>
+                <div class="min-w-0">
+                  <div class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(item.name)}</div>
+                  <div class="flex items-center gap-1.5 mt-0.5">
+                    <span class="font-mono text-xs font-bold text-amber-300">$${formatCurrency(price)}</span>
+                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${meta.badgeClass}">${escapeHtml(item.category)}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onclick="buyWishItem('${item.uid}')"
+                  class="min-h-[34px] px-3 rounded-xl font-bold text-xs transition-all active:scale-95 ${
+                    canAfford
+                      ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm shadow-emerald-500/20'
+                      : 'bg-white/[0.08] hover:bg-white/15 text-slate-200 border border-white/10'
+                  }"
+                >
+                  Buy
+                </button>
+                <button
+                  type="button"
+                  onclick="removeWishItem('${item.uid}')"
+                  aria-label="Remove ${escapeHtml(item.name)} from wish list"
+                  class="w-8 h-8 rounded-xl bg-white/[0.05] hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center text-xs font-bold transition-colors"
+                >✕</button>
+              </div>
+            </div>
+
+            <!-- Savings Progress Bar -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-[10px] font-mono">
+                <span class="${canAfford ? 'text-emerald-400 font-semibold' : 'text-slate-400'}">
+                  ${canAfford ? '✓ Ready to buy!' : `$${formatCurrency(needed)} more needed`}
+                </span>
+                <span class="text-slate-400">${pct}%</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                <div style="width: ${pct}%" class="h-full rounded-full ${canAfford ? 'bg-emerald-400' : 'bg-amber-400'} transition-all duration-300"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderBalance() {
+      const el = document.getElementById('total-balance-display');
+      if (!el) return;
+      if (state.balance < 0) {
+        el.textContent = `-$${formatCurrency(Math.abs(state.balance))}`;
+        el.className = 'font-mono text-2xl sm:text-3xl font-extrabold text-rose-400 tracking-tight truncate';
+      } else {
+        el.textContent = `$${formatCurrency(state.balance)}`;
+        el.className = 'font-mono text-2xl sm:text-3xl font-extrabold text-white tracking-tight truncate';
+      }
+    }
+
+    function getEntriesByDateKey(dateKey) {
+      const key = STORAGE_KEYS.LOG_PREFIX + dateKey;
+      try {
+        const raw = localStorage.getItem(key);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function getEntriesForOffset(offsetDays) {
+      return getEntriesByDateKey(getDateKey(offsetDays));
+    }
+
+    function saveActiveEntries() {
+      const key = STORAGE_KEYS.LOG_PREFIX + getDateKey(state.activeDateOffset);
+      try {
+        localStorage.setItem(key, JSON.stringify(state.entries));
+      } catch (err) {
+        console.error('Error saving expenses:', err);
+      }
+    }
+
+    /*************************************************************************
+     * 4. CORE ACTIONS (DATE SWITCH, LOGGING, KEYPAD, PRESETS)
+     *************************************************************************/
+    function logExpense({ title, emoji, amount, category }) {
+      const cleanAmount = Math.round(Number(amount) * 100) / 100;
+      if (isNaN(cleanAmount) || cleanAmount <= 0) return;
+
+      const cat = CATEGORY_META[category] ? category : 'Gear';
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
+      state.entries.unshift({
+        uid: 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        title: title || cat,
+        emoji: emoji || CATEGORY_META[cat].emoji,
+        amount: cleanAmount,
+        category: cat,
+        time: timeStr
+      });
+
+      state.balance = Math.round((state.balance - cleanAmount) * 100) / 100;
+      saveBalance();
+      saveActiveEntries();
+      renderBalance();
+      renderWishlist();
+      renderHUD();
+      renderExpenseList();
+      renderChart();
+      showToast(emoji || CATEGORY_META[cat].emoji, `Logged $${formatCurrency(cleanAmount)} · ${title || cat}`);
+    }
+
+    function applyPreset(presetId) {
+      const allPresets = getVisiblePresets();
+      const preset = allPresets.find(p => p.id === presetId);
+      if (!preset) return;
+
+      // Open pop-up so the user can enter a price for this quick tap purchase
+      state.pendingQuickPreset = { ...preset };
+      document.getElementById('quick-amt-emoji').textContent = preset.emoji || '💸';
+      document.getElementById('quick-amt-title').textContent = preset.name || 'Purchase';
+      const inputEl = document.getElementById('quick-amt-input');
+      inputEl.value = '';
+      openModal('quick-amount-modal');
+      setTimeout(() => {
+        inputEl.focus();
+        inputEl.click();
+      }, 30);
+    }
+
+    function setQuickAmountValue(val) {
+      const inputEl = document.getElementById('quick-amt-input');
+      if (inputEl) {
+        inputEl.value = String(val);
+        inputEl.focus();
+      }
+    }
+
+    function submitQuickTapAmount(e) {
+      e.preventDefault();
+      const preset = state.pendingQuickPreset;
+      if (!preset) return;
+
+      const rawVal = parseFloat(document.getElementById('quick-amt-input').value);
+      if (isNaN(rawVal) || rawVal <= 0) {
+        showToast('💡', 'Enter a price greater than $0');
+        return;
+      }
+
+      const roundedAmount = Math.round(rawVal * 100) / 100;
+      logExpense({
+        title: preset.name,
+        emoji: preset.emoji,
+        amount: roundedAmount,
+        category: preset.category
+      });
+
+      state.pendingQuickPreset = null;
+      closeModal('quick-amount-modal');
+    }
+
+    function removeExpense(uid) {
+      const target = state.entries.find(e => e.uid === uid);
+      if (target) {
+        state.balance = Math.round((state.balance + (Number(target.amount) || 0)) * 100) / 100;
+        saveBalance();
+      }
+      state.entries = state.entries.filter(e => e.uid !== uid);
+      saveActiveEntries();
+      renderBalance();
+      renderWishlist();
+      renderHUD();
+      renderExpenseList();
+      renderChart();
+    }
+
+    function clearActiveDayLog() {
+      if (state.activeLogTab === 'income') {
+        if (state.incomeLog.length === 0) return;
+        const totalIncome = state.incomeLog.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+        state.balance = Math.round((state.balance - totalIncome) * 100) / 100;
+        state.incomeLog = [];
+        saveBalance();
+        saveIncomeLog();
+        renderBalance();
+        renderWishlist();
+        renderExpenseList();
+        showToast('🧹', 'Cleared income history');
+        return;
+      }
+
+      if (state.entries.length === 0) return;
+      const refunded = state.entries.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+      if (refunded > 0) {
+        state.balance = Math.round((state.balance + refunded) * 100) / 100;
+        saveBalance();
+      }
+      state.entries = [];
+      saveActiveEntries();
+      renderBalance();
+      renderWishlist();
+      renderHUD();
+      renderExpenseList();
+      renderChart();
+      showToast('🧹', 'Cleared spend log');
+    }
+
+    function switchLogTab(tab) {
+      state.activeLogTab = tab === 'income' ? 'income' : 'expenses';
+      const expBtn = document.getElementById('tab-log-expenses');
+      const incBtn = document.getElementById('tab-log-income');
+      const filterBar = document.getElementById('expense-filter-bar');
+
+      if (state.activeLogTab === 'income') {
+        incBtn.className = 'min-h-[38px] rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 shadow-sm transition-all';
+        expBtn.className = 'min-h-[38px] rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all';
+        if (filterBar) filterBar.classList.add('hidden');
+      } else {
+        expBtn.className = 'min-h-[38px] rounded-xl text-xs font-bold bg-white text-slate-950 shadow-sm transition-all';
+        incBtn.className = 'min-h-[38px] rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all';
+        if (filterBar) filterBar.classList.remove('hidden');
+      }
+
+      renderExpenseList();
+    }
+
+    function setChartMode(mode) {
+      state.chartMode = mode;
+      document.querySelectorAll('.chart-mode-btn').forEach(btn => {
+        const isSelected = btn.getAttribute('data-chart-mode') === mode;
+        if (isSelected) {
+          btn.className = 'chart-mode-btn min-h-[32px] px-2.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 transition-all';
+        } else {
+          btn.className = 'chart-mode-btn min-h-[32px] px-2.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition-all';
+        }
+      });
+      renderChart();
+    }
+
+    function renderAll() {
+      renderBalance();
+      renderWishlist();
+      renderHUD();
+      renderPresets();
+      renderExpenseList();
+      renderChart();
+    }
+
+    function getSpendSinceDate(startDateObj, activeDateKey) {
+      const now = new Date();
+      const cursor = new Date(startDateObj.getFullYear(), startDateObj.getMonth(), startDateObj.getDate());
+      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      let total = 0;
+
+      while (cursor <= end) {
+        const dKey = formatDateObjKey(cursor);
+        const dayEntries = dKey === activeDateKey ? state.entries : getEntriesByDateKey(dKey);
+        total += dayEntries.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      return Math.round(total * 100) / 100;
+    }
+
+    function updateRingCard({ spent, limit, spentId, targetId, remId, ringId, safeGradId, safeTextClass }) {
+      document.getElementById(spentId).textContent = formatCompactCurrency(spent);
+      document.getElementById(targetId).textContent = `/ ${formatCompactCurrency(limit)}`;
+
+      const diff = Math.round((limit - spent) * 100) / 100;
+      const remEl = document.getElementById(remId);
+      const ringEl = document.getElementById(ringId);
+
+      if (diff >= 0) {
+        remEl.textContent = `${formatCompactCurrency(diff)} left`;
+        remEl.className = `font-mono text-[11px] font-medium ${safeTextClass}`;
+        ringEl.setAttribute('stroke', `url(#${safeGradId})`);
+      } else {
+        remEl.textContent = `${formatCompactCurrency(Math.abs(diff))} over`;
+        remEl.className = 'font-mono text-[11px] font-semibold text-rose-400';
+        ringEl.setAttribute('stroke', 'url(#budgetWarnGrad)');
+      }
+
+      const circumference = 314.16;
+      const ratio = Math.min(spent / limit, 1);
+      ringEl.style.strokeDashoffset = circumference * (1 - ratio);
+    }
+
+    function renderHUD() {
+      const monthlyLimit = state.monthlyBudget || 160;
+      const threeMonthLimit = state.threeMonthBudget || 480;
+      const sixMonthLimit = state.sixMonthBudget || 960;
+      const activeDateKey = getDateKey(state.activeDateOffset);
+
+      // Calculate rolling 7-day spend & spark bars
+      let weeklyTotal = 0;
+      const dailyTotals = [];
+      for (let offset = -6; offset <= 0; offset++) {
+        const dKey = getDateKey(offset);
+        const dayEntries = dKey === activeDateKey ? state.entries : getEntriesByDateKey(dKey);
+        const daySum = dayEntries.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+        weeklyTotal += daySum;
+        dailyTotals.push({ offset, sum: daySum, label: getShortDayLabel(offset) });
+      }
+
+      // Calendar windows: 1 month (current month), 3 months (current + 2 prior), 6 months (current + 5 prior)
+      const now = new Date();
+      const start1M = new Date(now.getFullYear(), now.getMonth(), 1);
+      const start3M = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+      const start6M = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+
+      const monthlyTotal = getSpendSinceDate(start1M, activeDateKey);
+      const threeMonthTotal = getSpendSinceDate(start3M, activeDateKey);
+      const sixMonthTotal = getSpendSinceDate(start6M, activeDateKey);
+
+      updateRingCard({
+        spent: monthlyTotal,
+        limit: monthlyLimit,
+        spentId: 'monthly-spent',
+        targetId: 'monthly-target-label',
+        remId: 'monthly-remaining',
+        ringId: 'monthly-ring',
+        safeGradId: 'monthlySafeGrad',
+        safeTextClass: 'text-emerald-300'
+      });
+
+      updateRingCard({
+        spent: threeMonthTotal,
+        limit: threeMonthLimit,
+        spentId: 'three-month-spent',
+        targetId: 'three-month-target-label',
+        remId: 'three-month-remaining',
+        ringId: 'three-month-ring',
+        safeGradId: 'threeMonthSafeGrad',
+        safeTextClass: 'text-amber-300'
+      });
+
+      updateRingCard({
+        spent: sixMonthTotal,
+        limit: sixMonthLimit,
+        spentId: 'six-month-spent',
+        targetId: 'six-month-target-label',
+        remId: 'six-month-remaining',
+        ringId: 'six-month-ring',
+        safeGradId: 'sixMonthSafeGrad',
+        safeTextClass: 'text-sky-300'
+      });
+
+      // Average daily spend & 7-day spark bars
+      const avgDaily = weeklyTotal / 7;
+      const dailyPaceTarget = monthlyLimit / 30;
+      document.getElementById('avg-daily-label').textContent = `Avg: $${formatCurrency(avgDaily)}/day`;
+
+      const maxBarVal = Math.max(dailyPaceTarget, ...dailyTotals.map(d => d.sum));
+      const barsContainer = document.getElementById('seven-day-bars');
+
+      barsContainer.innerHTML = dailyTotals.map(d => {
+        const pct = maxBarVal > 0 ? Math.max(10, Math.round((d.sum / maxBarVal) * 100)) : 10;
+        const isOver = d.sum > dailyPaceTarget;
+        const isSelectedDay = d.offset === state.activeDateOffset;
+        const barColor = isOver
+          ? 'bg-rose-400'
+          : isSelectedDay
+            ? 'bg-emerald-400'
+            : d.sum > 0
+              ? 'bg-emerald-500/45'
+              : 'bg-white/10';
+
+        return `
+          <div class="flex flex-col items-center gap-1 h-full justify-end">
+            <div class="w-full bg-white/[0.04] rounded-md h-8 flex items-end overflow-hidden p-0.5">
+              <div style="height: ${pct}%" class="w-full rounded ${barColor} transition-all duration-300"></div>
+            </div>
+            <span class="font-mono text-[10px] ${isSelectedDay ? 'text-white font-bold' : 'text-slate-500'}">${d.label}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function getVisiblePresets() {
+      const visibleDefaults = DEFAULT_PRESETS.filter(p => !state.hiddenDefaultPresetIds.includes(p.id));
+      return [...state.customPresets, ...visibleDefaults];
+    }
+
+    function renderPresets() {
+      const container = document.getElementById('presets-strip');
+      const presets = getVisiblePresets();
+
+      container.innerHTML = presets.map(preset => `
+        <div class="glass-card shrink-0 min-h-[54px] pl-3.5 pr-2 py-2 rounded-2xl flex items-center gap-2.5 hover:border-white/25 transition-all group">
+          <button type="button" onclick="openQuickPriceModal('${encodeURIComponent(preset.id)}')" class="flex items-center gap-2.5 text-left active:scale-95 transition-transform">
+            <span class="text-2xl group-hover:scale-110 transition-transform">${preset.emoji}</span>
+            <div>
+              <div class="text-xs font-bold text-white leading-snug whitespace-nowrap">${escapeHtml(preset.name)}</div>
+              <div class="text-[10px] text-emerald-400 font-medium whitespace-nowrap">Tap to set price</div>
+            </div>
+          </button>
+          <button
+            type="button"
+            onclick="deletePreset('${preset.id}')"
+            aria-label="Remove ${escapeHtml(preset.name)} preset"
+            class="w-6 h-6 rounded-full bg-white/[0.04] hover:bg-rose-500/25 text-slate-500 hover:text-rose-300 text-[11px] font-bold flex items-center justify-center transition-colors ml-0.5"
+          >✕</button>
+        </div>
+      `).join('');
+    }
+
+    function openQuickPriceModal(encodedPresetId) {
+      const presetId = decodeURIComponent(encodedPresetId || '');
+      applyPreset(presetId);
+    }
+
+    function renderExpenseList() {
+      const container = document.getElementById('expense-list');
+      const countBadge = document.getElementById('log-count-badge');
+      const clearBtn = document.getElementById('btn-clear-log');
+
+      if (state.activeLogTab === 'income') {
+        const totalEarned = state.incomeLog.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+        countBadge.textContent = `${state.incomeLog.length} ${state.incomeLog.length === 1 ? 'entry' : 'entries'}`;
+        clearBtn.classList.toggle('hidden', state.incomeLog.length === 0);
+
+        if (state.incomeLog.length === 0) {
+          container.innerHTML = `
+            <div class="rounded-2xl border border-dashed border-white/15 bg-white/[0.015] py-7 px-4 text-center">
+              <p class="text-xs sm:text-sm font-medium text-slate-300">No income or allowance logged yet</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">Tap "+ Add Money" at the top when you get paid</p>
+            </div>
+          `;
+          return;
+        }
+
+        container.innerHTML = `
+          <div class="rounded-2xl bg-emerald-500/10 border border-emerald-400/20 px-3.5 py-2 flex items-center justify-between text-xs">
+            <span class="font-semibold text-emerald-300">Total Earned Logged</span>
+            <span class="font-mono font-bold text-emerald-300">+$${formatCurrency(totalEarned)}</span>
+          </div>
+          ${state.incomeLog.map(item => `
+            <div class="expense-item-enter rounded-2xl bg-white/[0.04] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-xl shrink-0">💵</span>
+                <div class="min-w-0">
+                  <div class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(item.source)}</div>
+                  <div class="flex items-center gap-1.5 mt-0.5">
+                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border text-emerald-300 bg-emerald-500/15 border-emerald-400/25">Income</span>
+                    <span class="font-mono text-[10px] text-slate-400">${escapeHtml(item.dateStr || '')} · ${escapeHtml(item.timeStr || '')}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="font-mono text-sm font-bold text-emerald-400">+$${formatCurrency(item.amount)}</span>
+                <button
+                  type="button"
+                  onclick="removeIncomeEntry('${item.uid}')"
+                  aria-label="Remove income entry"
+                  class="w-8 h-8 rounded-xl bg-white/[0.05] hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center text-xs font-bold transition-colors"
+                >✕</button>
+              </div>
+            </div>
+          `).join('')}
+        `;
+        return;
+      }
+
+      const filtered = state.entries.filter(e =>
+        state.filterCategory === 'All' ? true : e.category === state.filterCategory
+      );
+
+      countBadge.textContent = `${state.entries.length} ${state.entries.length === 1 ? 'item' : 'items'}`;
+      clearBtn.classList.toggle('hidden', state.entries.length === 0);
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="rounded-2xl border border-dashed border-white/15 bg-white/[0.015] py-7 px-4 text-center">
+            <p class="text-xs sm:text-sm font-medium text-slate-300">No expenses logged here yet</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Tap a quick preset above or use the keypad to log a purchase</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(entry => {
+        const meta = CATEGORY_META[entry.category] || CATEGORY_META.Gear;
+        return `
+          <div class="expense-item-enter rounded-2xl bg-white/[0.04] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="text-xl shrink-0">${entry.emoji || meta.emoji}</span>
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(entry.title)}</div>
+                <div class="flex items-center gap-1.5 mt-0.5">
+                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${meta.badgeClass}">${escapeHtml(entry.category)}</span>
+                  <span class="font-mono text-[10px] text-slate-400">${escapeHtml(entry.time || '')}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="font-mono text-sm font-bold text-white">$${formatCurrency(entry.amount)}</span>
+              <button
+                type="button"
+                onclick="removeExpense('${entry.uid}')"
+                aria-label="Remove ${escapeHtml(entry.title)}"
+                class="w-8 h-8 rounded-xl bg-white/[0.05] hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center text-xs font-bold transition-colors"
+              >✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderChart() {
+      const container = document.getElementById('chart-container');
+      const subtitle = document.getElementById('chart-subtitle');
+      if (!container) return;
+
+      const activeDateKey = getDateKey(state.activeDateOffset);
+
+      if (state.chartMode === 'cat') {
+        subtitle.textContent = '30-day spending breakdown by category';
+        const totals = { Food: 0, Snacks: 0, Wants: 0, Gear: 0 };
+        for (let offset = -29; offset <= 0; offset++) {
+          const dKey = getDateKey(offset);
+          const dayEntries = dKey === activeDateKey ? state.entries : getEntriesByDateKey(dKey);
+          dayEntries.forEach(e => {
+            const cat = totals[e.category] !== undefined ? e.category : 'Gear';
+            totals[cat] += Number(e.amount) || 0;
+          });
+        }
+
+        const grandTotal = Object.values(totals).reduce((a, b) => a + b, 0);
+        const barColors = {
+          Food: 'bg-emerald-400',
+          Snacks: 'bg-sky-400',
+          Wants: 'bg-amber-400',
+          Gear: 'bg-indigo-400'
+        };
+
+        if (grandTotal <= 0) {
+          container.innerHTML = `<div class="rounded-2xl border border-dashed border-white/15 py-6 text-center text-xs text-slate-400">Log a purchase to see your category breakdown</div>`;
+          return;
+        }
+
+        container.innerHTML = `
+          <div class="space-y-2.5">
+            ${Object.keys(totals).map(cat => {
+              const val = Math.round(totals[cat] * 100) / 100;
+              const pct = Math.round((val / grandTotal) * 100);
+              return `
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="font-semibold text-slate-200">${CATEGORY_META[cat].emoji} ${cat}</span>
+                    <span class="font-mono text-slate-300">$${formatCurrency(val)} <span class="text-slate-500">(${pct}%)</span></span>
+                  </div>
+                  <div class="w-full h-2.5 rounded-full bg-white/[0.06] overflow-hidden">
+                    <div style="width: ${pct}%" class="h-full rounded-full ${barColors[cat]} transition-all duration-500"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+        return;
+      }
+
+      const daysCount = state.chartMode === '30d' ? 30 : 7;
+      subtitle.textContent = daysCount === 30 ? 'Last 30 days spending curve' : 'Last 7 days spending trend';
+
+      const points = [];
+      for (let offset = -(daysCount - 1); offset <= 0; offset++) {
+        const dKey = getDateKey(offset);
+        const dayEntries = dKey === activeDateKey ? state.entries : getEntriesByDateKey(dKey);
+        const sum = Math.round(dayEntries.reduce((s, e) => s + (Number(e.amount) || 0), 0) * 100) / 100;
+        const d = new Date();
+        d.setDate(d.getDate() + offset);
+        const label = daysCount === 7
+          ? d.toLocaleDateString('en-US', { weekday: 'short' })
+          : `${d.getMonth() + 1}/${d.getDate()}`;
+        points.push({ sum, label });
+      }
+
+      const maxVal = Math.max(10, ...points.map(p => p.sum));
+      const totalPeriod = points.reduce((s, p) => s + p.sum, 0);
+      const peakVal = Math.max(...points.map(p => p.sum));
+
+      const w = 360;
+      const h = 110;
+      const padX = 12;
+      const padY = 14;
+      const innerW = w - padX * 2;
+      const innerH = h - padY * 2;
+
+      const coords = points.map((p, idx) => {
+        const x = padX + (points.length > 1 ? (idx / (points.length - 1)) * innerW : innerW / 2);
+        const y = padY + innerH - (p.sum / maxVal) * innerH;
+        return { x, y, ...p };
+      });
+
+      const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+      const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(h - padY).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(h - padY).toFixed(1)} Z`;
+
+      container.innerHTML = `
+        <div class="rounded-2xl bg-white/[0.03] border border-white/[0.07] p-3 space-y-2">
+          <div class="flex items-center justify-between text-[11px] font-mono">
+            <span class="text-slate-400">Total: <strong class="text-white">$${formatCurrency(totalPeriod)}</strong></span>
+            <span class="text-slate-400">Peak Day: <strong class="text-emerald-400">$${formatCurrency(peakVal)}</strong></span>
+          </div>
+
+          <svg viewBox="0 0 ${w} ${h}" class="w-full h-28 overflow-visible">
+            <defs>
+              <linearGradient id="spendAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#34d399" stop-opacity="0.38" />
+                <stop offset="100%" stop-color="#34d399" stop-opacity="0.0" />
+              </linearGradient>
+            </defs>
+            <line x1="${padX}" y1="${h - padY}" x2="${w - padX}" y2="${h - padY}" stroke="rgba(255,255,255,0.08)" stroke-width="1" />
+            <path d="${areaPath}" fill="url(#spendAreaGrad)" />
+            <path d="${linePath}" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+            ${daysCount === 7 ? coords.map(c => `
+              <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.5" fill="#10b981" stroke="#07090e" stroke-width="1.5" />
+            `).join('') : ''}
+          </svg>
+
+          <div class="flex items-center justify-between text-[10px] font-mono text-slate-400 px-1">
+            <span>${points[0].label}</span>
+            <span>${points[Math.floor(points.length / 2)].label}</span>
+            <span>${points[points.length - 1].label}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * 6. MODALS, PRESETS & SEARCHABLE ICON PICKER
+     *************************************************************************/
+    function openModal(id) {
+      const modal = document.getElementById(id);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function openBudgetModal() {
+      document.getElementById('input-monthly-budget').value = state.monthlyBudget;
+      document.getElementById('input-three-month-budget').value = state.threeMonthBudget;
+      document.getElementById('input-six-month-budget').value = state.sixMonthBudget;
+      openModal('budget-modal');
+    }
+
+    function applyBudgetPreset(monthlyVal, threeMonthVal, sixMonthVal) {
+      document.getElementById('input-monthly-budget').value = monthlyVal;
+      document.getElementById('input-three-month-budget').value = threeMonthVal;
+      document.getElementById('input-six-month-budget').value = sixMonthVal;
+    }
+
+    function saveBudgetGoal(e) {
+      e.preventDefault();
+      const monthlyVal = parseFloat(document.getElementById('input-monthly-budget').value);
+      const threeMonthVal = parseFloat(document.getElementById('input-three-month-budget').value);
+      const sixMonthVal = parseFloat(document.getElementById('input-six-month-budget').value);
+      if (
+        !isNaN(monthlyVal) && monthlyVal > 0 &&
+        !isNaN(threeMonthVal) && threeMonthVal > 0 &&
+        !isNaN(sixMonthVal) && sixMonthVal > 0
+      ) {
+        state.monthlyBudget = Math.round(monthlyVal * 100) / 100;
+        state.threeMonthBudget = Math.round(threeMonthVal * 100) / 100;
+        state.sixMonthBudget = Math.round(sixMonthVal * 100) / 100;
+        localStorage.setItem(STORAGE_KEYS.MONTHLY_BUDGET, String(state.monthlyBudget));
+        localStorage.setItem(STORAGE_KEYS.THREE_MONTH_BUDGET, String(state.threeMonthBudget));
+        localStorage.setItem(STORAGE_KEYS.SIX_MONTH_BUDGET, String(state.sixMonthBudget));
+        renderHUD();
+        closeModal('budget-modal');
+        showToast('🎯', `Budgets saved: ${formatCompactCurrency(state.monthlyBudget)}/1M · ${formatCompactCurrency(state.threeMonthBudget)}/3M · ${formatCompactCurrency(state.sixMonthBudget)}/6M`);
+      }
+    }
+
+    function openNewPresetModal() {
+      document.getElementById('new-preset-form').reset();
+      document.getElementById('preset-emoji').value = '🧋';
+      openModal('new-preset-modal');
+    }
+
+    function addCustomPreset(e) {
+      e.preventDefault();
+      const emoji = document.getElementById('preset-emoji').value.trim() || '💸';
+      const name = document.getElementById('preset-name').value.trim();
+      const amount = parseFloat(document.getElementById('preset-amount').value);
+      const category = document.getElementById('preset-category').value;
+
+      if (!name || isNaN(amount) || amount <= 0) return;
+
+      const newPreset = {
+        id: 'preset_custom_' + Date.now(),
+        name,
+        emoji,
+        amount: Math.round(amount * 100) / 100,
+        category
+      };
+
+      state.customPresets.unshift(newPreset);
+      localStorage.setItem(STORAGE_KEYS.CUSTOM_PRESETS, JSON.stringify(state.customPresets));
+
+      renderPresets();
+      closeModal('new-preset-modal');
+      showToast(emoji, `Added "${name}" ($${formatCurrency(newPreset.amount)})`);
+    }
+
+    function deletePreset(presetId) {
+      const isCustom = state.customPresets.some(p => p.id === presetId);
+      if (isCustom) {
+        state.customPresets = state.customPresets.filter(p => p.id !== presetId);
+        localStorage.setItem(STORAGE_KEYS.CUSTOM_PRESETS, JSON.stringify(state.customPresets));
+      } else if (!state.hiddenDefaultPresetIds.includes(presetId)) {
+        state.hiddenDefaultPresetIds.push(presetId);
+        localStorage.setItem(STORAGE_KEYS.HIDDEN_DEFAULT_PRESETS, JSON.stringify(state.hiddenDefaultPresetIds));
+      }
+      renderPresets();
+      showToast('🗑️', 'Removed quick preset');
+    }
+
+    const ICON_CATALOG = [
+      { symbol: '🍕', keywords: 'pizza slice lunch food dinner' },
+      { symbol: '🍔', keywords: 'burger fast food fries meal' },
+      { symbol: '🌯', keywords: 'burrito chipotle taco wrap food' },
+      { symbol: '🍜', keywords: 'ramen noodles soup food' },
+      { symbol: '🧋', keywords: 'boba bubble tea milk tea drink' },
+      { symbol: '🥤', keywords: 'smoothie soda drink slushie' },
+      { symbol: '🍫', keywords: 'candy chocolate snack sweet' },
+      { symbol: '🍿', keywords: 'popcorn chips snack movie' },
+      { symbol: '🍦', keywords: 'ice cream cone dessert treat' },
+      { symbol: '🛍️', keywords: 'shopping bag wants buy stuff purchase' },
+      { symbol: '🖱️', keywords: 'gaming mouse computer pc setup tech' },
+      { symbol: '🎧', keywords: 'airpods headphones music earbuds tech' },
+      { symbol: '👟', keywords: 'shoes sneakers kicks clothes gear' },
+      { symbol: '👕', keywords: 'shirt hoodie clothes outfit gear' },
+      { symbol: '🎒', keywords: 'backpack school bag gear' },
+      { symbol: '🏀', keywords: 'basketball sports ball gear' },
+      { symbol: '🎬', keywords: 'movie cinema ticket hangout' },
+      { symbol: '🎮', keywords: 'game controller console tech' },
+      { symbol: '💻', keywords: 'laptop computer setup tech' },
+      { symbol: '📱', keywords: 'phone case accessories tech' },
+      { symbol: '💸', keywords: 'money spend cash purchase' }
+    ];
+
+    let activeIconInputId = 'preset-emoji';
+
+    function pressKeypadDigit(d) {
+      let raw = state.keypadRaw || '';
+      if (raw.includes('.')) {
+        const decimals = raw.split('.')[1] || '';
+        if (decimals.length >= 2) return;
+        raw += d === '00' ? '0'.repeat(Math.max(0, 2 - decimals.length)) : d;
+      } else {
+        if (raw === '0' && (d === '0' || d === '00')) return;
+        if (raw === '0') raw = d === '00' ? '0' : d;
+        else raw += d;
+        if (raw.length > 6) raw = raw.slice(0, 6);
+      }
+      state.keypadRaw = raw;
+      updateKeypadDisplay();
+    }
+
+    function pressKeypadDecimal() {
+      if (!state.keypadRaw) state.keypadRaw = '0.';
+      else if (!state.keypadRaw.includes('.')) state.keypadRaw += '.';
+      updateKeypadDisplay();
+    }
+
+    function backspaceKeypad() {
+      state.keypadRaw = (state.keypadRaw || '').slice(0, -1);
+      updateKeypadDisplay();
+    }
+
+    function clearKeypad() {
+      state.keypadRaw = '';
+      updateKeypadDisplay();
+    }
+
+    function addKeypadDelta(delta) {
+      const current = parseFloat(state.keypadRaw) || 0;
+      const next = Math.round((current + delta) * 100) / 100;
+      state.keypadRaw = next % 1 === 0 ? String(next) : next.toFixed(2);
+      updateKeypadDisplay();
+    }
+
+    function updateKeypadDisplay() {
+      const display = document.getElementById('keypad-display');
+      if (!display) return;
+      const val = parseFloat(state.keypadRaw);
+      display.textContent = isNaN(val) ? '0.00' : formatCurrency(val);
+    }
+
+    function selectEntryCategory(cat) {
+      state.selectedEntryCategory = cat;
+      document.querySelectorAll('.entry-cat-btn').forEach(btn => {
+        const isSelected = btn.getAttribute('data-entry-cat') === cat;
+        btn.className = isSelected
+          ? 'entry-cat-btn min-h-[42px] px-2 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 shadow-sm transition-all flex items-center justify-center gap-1'
+          : 'entry-cat-btn min-h-[42px] px-2 rounded-xl text-xs font-semibold glass-pill text-slate-300 transition-all flex items-center justify-center gap-1';
+      });
+    }
+
+    function submitKeypadExpense() {
+      const val = parseFloat(state.keypadRaw);
+      if (isNaN(val) || val <= 0) {
+        showToast('💡', 'Enter an amount greater than $0');
+        return;
+      }
+      const noteInput = document.getElementById('expense-note-input');
+      const note = (noteInput ? noteInput.value : '').trim();
+      const cat = state.selectedEntryCategory || 'Food';
+      const meta = CATEGORY_META[cat] || CATEGORY_META.Gear;
+
+      logExpense({
+        title: note || cat,
+        emoji: meta.emoji,
+        amount: val,
+        category: cat
+      });
+
+      clearKeypad();
+      if (noteInput) noteInput.value = '';
+    }
+
+    function setFilterCategory(cat) {
+      state.filterCategory = cat;
+      document.querySelectorAll('.filter-cat-pill').forEach(btn => {
+        const isSelected = btn.getAttribute('data-filter-cat') === cat;
+        btn.className = isSelected
+          ? 'filter-cat-pill min-h-[36px] px-3.5 rounded-full text-xs font-semibold bg-white text-slate-950 shadow-sm whitespace-nowrap'
+          : 'filter-cat-pill min-h-[36px] px-3.5 rounded-full text-xs font-semibold glass-pill text-slate-300 whitespace-nowrap';
+      });
+      renderExpenseList();
+    }
+
+    function openIconPickerForInput(inputEl) {
+      if (!inputEl) return;
+      activeIconInputId = inputEl.id || 'preset-emoji';
+      const popover = document.getElementById('icon-picker-popover');
+      const searchInput = document.getElementById('icon-search-input');
+      searchInput.value = '';
+      renderIconPickerGrid();
+      popover.style.display = 'flex';
+
+      const rect = inputEl.getBoundingClientRect();
+      const popRect = popover.getBoundingClientRect();
+      const pad = 12;
+
+      let left = Math.min(Math.max(pad, rect.left), window.innerWidth - popRect.width - pad);
+      let top = rect.bottom + 6;
+      if (top + popRect.height > window.innerHeight - pad) {
+        top = Math.max(pad, rect.top - popRect.height - 6);
+      }
+
+      popover.style.left = `${left}px`;
+      popover.style.top = `${top}px`;
+      setTimeout(() => searchInput.focus(), 10);
+    }
+
+    function closeIconPicker() {
+      document.getElementById('icon-picker-popover').style.display = 'none';
+    }
+
+    function selectPickedIcon(symbol) {
+      const targetInput = document.getElementById(activeIconInputId || 'preset-emoji');
+      if (targetInput) targetInput.value = symbol;
+      closeIconPicker();
+    }
+
+    function renderIconPickerGrid() {
+      const grid = document.getElementById('icon-picker-grid');
+      const query = (document.getElementById('icon-search-input').value || '').trim().toLowerCase();
+      const matches = ICON_CATALOG.filter(entry =>
+        !query || entry.symbol.includes(query) || entry.keywords.includes(query)
+      );
+
+      if (matches.length === 0) {
+        grid.innerHTML = `<div class="col-span-6 py-4 text-center text-[11px] text-slate-400">No matching symbol</div>`;
+        return;
+      }
+
+      grid.innerHTML = matches.map(entry => `
+        <button
+          type="button"
+          onclick="selectPickedIcon('${entry.symbol}')"
+          class="h-9 rounded-lg bg-white/[0.04] hover:bg-emerald-500/25 border border-white/[0.07] hover:border-emerald-400/50 flex items-center justify-center text-lg active:scale-90 transition-all"
+        >${entry.symbol}</button>
+      `).join('');
+    }
+
+    function scrollPresets(delta) {
+      const strip = document.getElementById('presets-strip');
+      if (strip) strip.scrollBy({ left: delta, behavior: 'smooth' });
+    }
+
+    let toastTimer = null;
+    function showToast(icon, message) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-icon').textContent = icon;
+      document.getElementById('toast-msg').textContent = message;
+
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-4');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2000);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Bind icon picker & modal backdrops
+    window.addEventListener('DOMContentLoaded', () => {
+      ['preset-emoji', 'wish-emoji'].forEach(inputId => {
+        const el = document.getElementById(inputId);
+        if (el) {
+          el.readOnly = true;
+          el.classList.add('cursor-pointer');
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openIconPickerForInput(el);
+          });
+        }
+      });
+
+      document.addEventListener('click', (e) => {
+        const popover = document.getElementById('icon-picker-popover');
+        const isIconTrigger = e.target && (e.target.id === 'preset-emoji' || e.target.id === 'wish-emoji');
+        if (popover && popover.style.display !== 'none' && !popover.contains(e.target) && !isIconTrigger) {
+          closeIconPicker();
+        }
+      });
+
+      ['budget-modal', 'new-preset-modal', 'quick-amount-modal', 'add-money-modal', 'add-wish-modal'].forEach(modalId => {
+        document.getElementById(modalId).addEventListener('click', (e) => {
+          if (e.target.id === modalId) closeModal(modalId);
+        });
+      });
+
+      // Allow pressing Enter in note input to log expense
+      document.getElementById('expense-note-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitKeypadExpense();
+        }
+      });
+
+      loadFromStorage();
+      // Reset any previously saved hidden defaults so the general category quick taps appear cleanly
+      state.hiddenDefaultPresetIds = [];
+      localStorage.setItem(STORAGE_KEYS.HIDDEN_DEFAULT_PRESETS, JSON.stringify([]));
+      renderAll();
+    });
+  </script>
+</body>
+</html>
